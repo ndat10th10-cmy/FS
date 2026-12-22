@@ -295,7 +295,7 @@ html[data-theme="light"] .track-type-badge{background:rgba(15,23,42,0.06);border
   background:rgba(14,16,24,0.82);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);
   border:1px solid rgba(255,255,255,0.14);
   box-shadow:inset 0 1px 0 rgba(255,255,255,0.14),0 18px 42px rgba(0,0,0,0.48);
-  z-index:48;transition:opacity 240ms var(--ease-focus),transform 260ms var(--ease-elastic);
+  z-index:55;pointer-events:auto;transition:opacity 240ms var(--ease-focus),transform 260ms var(--ease-elastic);
 }
 html[data-theme="light"] .mini-video-dock{background:rgba(248,250,252,0.88);border-color:rgba(15,23,42,0.12)}
 .mini-video-dock.is-hidden{
@@ -391,6 +391,40 @@ html[data-theme="light"] .auth-gate{
 }
 .wall-card .wall-card-label,.wall-card .wall-card-badge{display:none!important}
 .wall-card img{image-rendering:-webkit-optimize-contrast}
+
+/* === INTERACTIVE EMBED FIX & SPOTIFY SUGGESTED MUSIC === */
+.mini-video-dock:not(.is-hidden){pointer-events:auto!important}
+.mini-video-dock .mini-video-stage,
+.mini-video-dock #yt-player-host,
+.mini-video-dock iframe,
+.mini-video-dock video{
+  pointer-events:auto!important;
+  position:relative;z-index:2;
+}
+.mini-video-dock.is-hidden,
+.mini-video-dock.is-hidden *{pointer-events:none!important}
+.mini-video-dock.is-spotify-track .mini-video-stage{height:152px!important;background:#121212}
+.mini-video-dock.is-spotify-playlist .mini-video-stage{height:300px!important;background:#121212}
+.mini-video-dock.is-spotify-playlist{width:min(336px,calc(100vw - 24px))}
+.mini-video-dock #sp-player-iframe{width:100%;height:100%;border:0;background:#121212}
+.mini-video-dock #yt-player-host{width:100%;height:100%}
+.mini-video-dock #yt-player-host iframe{width:100%;height:100%;border:0;display:block}
+.suggest-music-wrap{display:flex;flex-direction:column;gap:7px;margin-top:2px}
+.suggest-music-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+@media (max-width:520px){.suggest-music-grid{grid-template-columns:1fr}}
+.suggest-track-btn{
+  display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:11px;
+  border:1px solid var(--border-subtle);background:rgba(255,255,255,0.035);
+  color:var(--text-primary);text-align:left;cursor:pointer;min-width:0;
+  transition:transform 160ms var(--ease-elastic),background-color 150ms ease,border-color 150ms ease;
+}
+html[data-theme="light"] .suggest-track-btn{background:rgba(15,23,42,0.04)}
+.suggest-track-btn:hover{background:rgba(255,255,255,0.09);border-color:var(--accent-border)}
+.suggest-track-btn:active{transform:scale(0.96)}
+.suggest-track-info{display:flex;flex-direction:column;min-width:0;flex:1}
+.suggest-track-title{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.suggest-track-sub{font-size:10.5px;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
 
 .auth-trigger-btn{
   height:36px;padding:0 12px 0 8px;border-radius:999px;gap:7px;
@@ -493,6 +527,7 @@ html[data-theme="light"] .auth-greet-cta{background:rgba(15,23,42,0.05);border-c
       <div id="yt-player-host" class="is-media-off"></div>
       <video id="direct-video-el" class="is-media-off" playsinline preload="metadata"></video>
       <iframe id="sc-player-iframe" class="is-media-off" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin" title="SoundCloud Player"></iframe>
+      <iframe id="sp-player-iframe" class="is-media-off" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy" title="Spotify Player"></iframe>
     </div>
   </div>
 
@@ -703,7 +738,7 @@ html[data-theme="light"] .auth-greet-cta{background:rgba(15,23,42,0.05);border-c
 
       <div id="music-panel-personal" style="display:none;flex-direction:column;gap:11px;">
         <div class="input-row">
-          <input type="url" id="audio-url-input" class="field-input" placeholder="Dán link YouTube, SoundCloud hoặc file trực tiếp (.mp3, .mp4, .webm, .wav)..." aria-label="Đường dẫn nhạc hoặc video" />
+          <input type="url" id="audio-url-input" class="field-input" placeholder="Dán link YouTube, Spotify, SoundCloud hoặc file (.mp3/.mp4)..." aria-label="Đường dẫn nhạc hoặc video" />
           <button type="button" class="btn-glass" id="add-url-track-btn">Thêm</button>
         </div>
         <div class="input-row">
@@ -712,6 +747,10 @@ html[data-theme="light"] .auth-greet-cta{background:rgba(15,23,42,0.05);border-c
             <span data-icon="upload"></span>
             <span>Tải file nhạc / video từ máy (lưu IndexedDB)</span>
           </button>
+        </div>
+        <div class="suggest-music-wrap">
+          <div class="queue-section-head"><span>Gợi ý nhạc chill &amp; học tập</span></div>
+          <div class="suggest-music-grid" id="suggested-tracks-grid"></div>
         </div>
         <div class="media-transport-bar" aria-label="Điều khiển phát nhạc">
           <div class="media-transport-group">
@@ -2424,13 +2463,20 @@ html[data-theme="light"] .auth-greet-cta{background:rgba(15,23,42,0.05);border-c
     syncMiniVideoDock() {
       const dock = document.getElementById('mini-video-dock');
       if (!dock) return;
-      const isVideoActive = this.sourceType === 'personal' && (this.activeMediaType === 'youtube' || this.activeMediaType === 'direct_video' || this.activeMediaType === 'soundcloud');
+      const isVideoActive = this.sourceType === 'personal' && (this.activeMediaType === 'youtube' || this.activeMediaType === 'direct_video' || this.activeMediaType === 'soundcloud' || this.activeMediaType === 'spotify');
       const ytHost = document.getElementById('yt-player-host');
       const vidEl = this.getVideoEl();
       const scEl = this.getSoundCloudEl();
+      const spEl = document.getElementById('sp-player-iframe');
       if (ytHost) ytHost.classList.toggle('is-media-off', !(isVideoActive && this.activeMediaType === 'youtube'));
       if (vidEl) vidEl.classList.toggle('is-media-off', !(isVideoActive && this.activeMediaType === 'direct_video'));
       if (scEl) scEl.classList.toggle('is-media-off', !(isVideoActive && this.activeMediaType === 'soundcloud'));
+      if (spEl) spEl.classList.toggle('is-media-off', !(isVideoActive && this.activeMediaType === 'spotify'));
+      const curTrack = state.personalTracks?.find(x => x.id === this.activeTrackId);
+      const isSpPlaylist = isVideoActive && this.activeMediaType === 'spotify' && curTrack?.spKind && curTrack.spKind !== 'track';
+      const isSpTrack = isVideoActive && this.activeMediaType === 'spotify' && !isSpPlaylist;
+      dock.classList.toggle('is-spotify-track', Boolean(isSpTrack));
+      dock.classList.toggle('is-spotify-playlist', Boolean(isSpPlaylist));
       const titleEl = document.getElementById('mini-video-title');
       if (titleEl) titleEl.textContent = this.activeTrackName || 'Video';
       dock.classList.toggle('is-hidden', !(isVideoActive && state.miniVideoVisible !== false));
@@ -2472,6 +2518,8 @@ html[data-theme="light"] .auth-greet-cta{background:rgba(15,23,42,0.05);border-c
         try { scEl.removeAttribute('src'); } catch {}
       }
       this.scReady = false;
+      const spEl = document.getElementById('sp-player-iframe');
+      if (spEl && spEl.getAttribute('src')) { try { spEl.removeAttribute('src'); } catch {} }
       if (this.currentObjectUrl) {
         try { URL.revokeObjectURL(this.currentObjectUrl); } catch {}
         this.currentObjectUrl = null;
@@ -2484,6 +2532,7 @@ html[data-theme="light"] .auth-greet-cta{background:rgba(15,23,42,0.05);border-c
       if (track.type) return track.type;
       if (track.source === 'idb') return 'idb';
       if (track.videoId) return 'youtube';
+      if (track.url && /\bopen\.spotify\.com\b/i.test(track.url)) return 'spotify';
       if (track.url && /\b(soundcloud\.com|snd\.sc)\b/i.test(track.url)) return 'soundcloud';
       if (track.url && /\.(mp4|webm|mov|ogv)(\?|#|$)/i.test(track.url)) return 'direct_video';
       return 'direct_audio';
@@ -2679,8 +2728,31 @@ html[data-theme="light"] .auth-greet-cta{background:rgba(15,23,42,0.05);border-c
           }
           if (track.error) { track.error = false; saveState(); renderPersonalTracks(); }
           this.playing = true;
+          state.miniVideoVisible = true;
+          state.miniVideoCollapsed = false;
           this.syncMiniVideoDock();
           this.syncUI();
+          return;
+        }
+
+        if (mType === 'spotify') {
+          const spEl = document.getElementById('sp-player-iframe');
+          if (!spEl) throw new Error('SP_IFRAME_MISSING');
+          const m = (track.url || '').match(/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(track|playlist|album|episode|show)\/([A-Za-z0-9]+)/i);
+          const kind = track.spKind || (m ? m[1].toLowerCase() : 'track');
+          const spId = track.spId || (m ? m[2] : '');
+          if (!spId) throw new Error('SP_ID_MISSING');
+          track.spKind = kind;
+          track.spId = spId;
+          const embedUrl = `https://open.spotify.com/embed/${kind}/${spId}?utm_source=generator&theme=0`;
+          spEl.setAttribute('src', embedUrl);
+          if (track.error) { track.error = false; saveState(); renderPersonalTracks(); }
+          this.playing = true;
+          state.miniVideoVisible = true;
+          state.miniVideoCollapsed = false;
+          this.syncMiniVideoDock();
+          this.syncUI();
+          showToast('Đã mở Spotify — bấm phát trong khung nhỏ (góc trái)');
           return;
         }
 
@@ -2803,7 +2875,7 @@ html[data-theme="light"] .auth-greet-cta{background:rgba(15,23,42,0.05);border-c
         track.error = msg;
         saveState(); renderPersonalTracks();
         showToast(msg);
-        if (mType !== 'youtube' && mType !== 'soundcloud') this.startSynth();
+        if (mType !== 'youtube' && mType !== 'soundcloud' && mType !== 'spotify') this.startSynth();
         else { this.playing = false; this.syncUI(); }
       }
     },
@@ -3676,10 +3748,10 @@ void main(){
     list.innerHTML = tracks.map((t, idx) => {
       const active = AudioBusState.sourceType === 'personal' && AudioBusState.activeTrackId === t.id;
       const mType = AudioBusState.getTrackType(t);
-      const badge = mType === 'youtube' ? 'YT' : (mType === 'soundcloud' ? 'SC' : (mType === 'direct_video' ? 'MP4' : (mType === 'idb' ? 'FILE' : 'MP3')));
+      const badge = mType === 'youtube' ? 'YT' : (mType === 'spotify' ? 'SP' : (mType === 'soundcloud' ? 'SC' : (mType === 'direct_video' ? 'MP4' : (mType === 'idb' ? 'FILE' : 'MP3'))));
       const subText = t.error
         ? (typeof t.error === 'string' ? t.error : 'Lỗi phát — thử tải file từ máy')
-        : (mType === 'youtube' ? 'YouTube' : (mType === 'soundcloud' ? 'SoundCloud' : (mType === 'direct_video' ? 'Video URL' : (mType === 'idb' ? 'IndexedDB · Local' : 'Audio URL'))));
+        : (mType === 'youtube' ? 'YouTube' : (mType === 'spotify' ? 'Spotify' : (mType === 'soundcloud' ? 'SoundCloud' : (mType === 'direct_video' ? 'Video URL' : (mType === 'idb' ? 'IndexedDB · Local' : 'Audio URL')))));
       const extLink = (t.error && (mType === 'youtube' || mType === 'soundcloud') && t.url)
         ? `<a class="track-ext-link" href="${escapeHtml(t.url)}" target="_blank" rel="noopener noreferrer">Mở ${mType === 'youtube' ? 'YouTube' : 'SoundCloud'} ↗</a>`
         : '';
@@ -4049,7 +4121,7 @@ void main(){
   });
 
   // Personal audio
-  const UNSUPPORTED_HOSTS = ['open.spotify.com', 'spotify.com', 'zingmp3.vn', 'nhaccuatui.com', 'drive.google.com'];
+  const UNSUPPORTED_HOSTS = ['zingmp3.vn', 'nhaccuatui.com', 'drive.google.com'];
   function parseMediaUrl(raw) {
     let parsed;
     try { parsed = new URL(raw); } catch { return { error: 'Link không hợp lệ — cần bắt đầu bằng http:// hoặc https://' }; }
@@ -4073,6 +4145,22 @@ void main(){
         return { type: 'youtube', videoId, playlistId, url: parsed.href, name: label };
       }
       return { error: 'Không nhận diện được ID video YouTube từ đường dẫn này' };
+    }
+    // Spotify detection (track, playlist, album, episode, show)
+    if (host === 'open.spotify.com' || host === 'spotify.com') {
+      const m = parsed.pathname.match(/\/(?:intl-[a-z-]+\/)?(track|playlist|album|episode|show)\/([A-Za-z0-9]+)/i);
+      if (m) {
+        const spKind = m[1].toLowerCase();
+        const spId = m[2];
+        return {
+          type: 'spotify',
+          spKind,
+          spId,
+          url: `https://open.spotify.com/${spKind}/${spId}`,
+          name: `Spotify ${spKind === 'playlist' ? 'Playlist' : (spKind === 'album' ? 'Album' : 'Track')}`
+        };
+      }
+      return { error: 'Hãy dán link bài hát hoặc playlist Spotify hợp lệ (open.spotify.com/track/... hoặc /playlist/...)' };
     }
     // SoundCloud detection (soundcloud.com, m.soundcloud.com, on.soundcloud.com, snd.sc)
     if (host === 'soundcloud.com' || host.endsWith('.soundcloud.com') || host === 'snd.sc') {
@@ -4112,12 +4200,117 @@ void main(){
       url: res.url,
       videoId: res.videoId || undefined,
       playlistId: res.playlistId || undefined,
+      spKind: res.spKind || undefined,
+      spId: res.spId || undefined,
       addedAt: Date.now(),
       error: false
     };
     state.personalTracks.unshift(track); saveState(); inp.value = ''; renderPersonalTracks();
     AudioBusState.playPersonalTrack(track);
   };
+
+  const SUGGESTED_TRACKS = [
+    {
+      id: 'sug_sacred_sp',
+      name: 'Sacred Play Secret Place',
+      sub: 'matryoshka · Spotify Track',
+      badge: 'SP',
+      type: 'spotify',
+      spKind: 'track',
+      spId: '5IJ1XPg1t3IAfhxfLRSuA9',
+      url: 'https://open.spotify.com/track/5IJ1XPg1t3IAfhxfLRSuA9'
+    },
+    {
+      id: 'sug_sacred_piano_yt',
+      name: 'Sacred Play Secret Place (Piano)',
+      sub: 'Instrumental Cover · YouTube',
+      badge: 'YT',
+      type: 'youtube',
+      videoId: 'eW0nGsJGAxI',
+      url: 'https://www.youtube.com/watch?v=eW0nGsJGAxI'
+    },
+    {
+      id: 'sug_peaceful_piano',
+      name: 'Peaceful Piano',
+      sub: 'Playlist thư giãn · Spotify',
+      badge: 'SP',
+      type: 'spotify',
+      spKind: 'playlist',
+      spId: '37i9dQZF1DX4sWSpwq3LiO',
+      url: 'https://open.spotify.com/playlist/37i9dQZF1DX4sWSpwq3LiO'
+    },
+    {
+      id: 'sug_deep_focus',
+      name: 'Deep Focus',
+      sub: 'Playlist tập trung sâu · Spotify',
+      badge: 'SP',
+      type: 'spotify',
+      spKind: 'playlist',
+      spId: '37i9dQZF1DWZeKCadgRdKQ',
+      url: 'https://open.spotify.com/playlist/37i9dQZF1DWZeKCadgRdKQ'
+    },
+    {
+      id: 'sug_lofi_beats',
+      name: 'lofi beats — Study & Chill',
+      sub: 'Playlist học bài · Spotify',
+      badge: 'SP',
+      type: 'spotify',
+      spKind: 'playlist',
+      spId: '4NwbI2GcyiwgKD5v975rLs',
+      url: 'https://open.spotify.com/playlist/4NwbI2GcyiwgKD5v975rLs'
+    },
+    {
+      id: 'sug_chill_study_mix',
+      name: 'Study Ambient & Instrumental',
+      sub: 'Playlist học tập · Spotify',
+      badge: 'SP',
+      type: 'spotify',
+      spKind: 'playlist',
+      spId: '37i9dQZF1DX8NTLI2TtZa6',
+      url: 'https://open.spotify.com/playlist/37i9dQZF1DX8NTLI2TtZa6'
+    }
+  ];
+
+  function renderSuggestedTracks() {
+    const grid = document.getElementById('suggested-tracks-grid');
+    if (!grid) return;
+    grid.innerHTML = SUGGESTED_TRACKS.map(s => `
+      <button type="button" class="suggest-track-btn" data-suggest-id="${s.id}">
+        <span class="track-type-badge">${s.badge}</span>
+        <span class="suggest-track-info">
+          <span class="suggest-track-title">${escapeHtml(s.name)}</span>
+          <span class="suggest-track-sub">${escapeHtml(s.sub)}</span>
+        </span>
+      </button>
+    `).join('');
+  }
+  renderSuggestedTracks();
+  document.getElementById('suggested-tracks-grid')?.addEventListener('click', e => {
+    const btn = e.target.closest('[data-suggest-id]');
+    if (!btn) return;
+    const item = SUGGESTED_TRACKS.find(x => x.id === btn.dataset.suggestId);
+    if (!item) return;
+    let track = state.personalTracks.find(t => t.url === item.url);
+    if (!track) {
+      track = {
+        id: 'sug_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+        name: item.name,
+        type: item.type,
+        source: 'url',
+        url: item.url,
+        videoId: item.videoId || undefined,
+        spKind: item.spKind || undefined,
+        spId: item.spId || undefined,
+        addedAt: Date.now(),
+        error: false
+      };
+      state.personalTracks.unshift(track);
+      saveState();
+      renderPersonalTracks();
+    }
+    AudioBusState.playPersonalTrack(track);
+  });
+
   document.getElementById('add-url-track-btn').addEventListener('click', addPersonalUrlTrack);
   document.getElementById('audio-url-input').addEventListener('keydown', e => {
     if (e.key === 'Enter') { e.preventDefault(); addPersonalUrlTrack(); }
