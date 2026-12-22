@@ -405,7 +405,14 @@ html[data-theme="light"] .auth-gate{
 .mini-video-dock.is-hidden *{pointer-events:none!important}
 .mini-video-dock.is-spotify-track .mini-video-stage{height:152px!important;background:#121212}
 .mini-video-dock.is-spotify-playlist .mini-video-stage{height:300px!important;background:#121212}
-.mini-video-dock.is-spotify-playlist{width:min(336px,calc(100vw - 24px))}
+.mini-video-dock.is-spotify-playlist{width:min(390px,calc(100vw - 24px))}
+
+.mini-video-dock.is-embed-active{width:min(390px,calc(100vw - 24px))}
+.mini-video-dock.is-embed-active .mini-video-stage{height:220px}
+.mini-video-dock.is-spotify-track .mini-video-stage{height:152px!important}
+.mini-video-dock.is-spotify-playlist .mini-video-stage{height:352px!important}
+.quick-audio-pill.is-embed-active #pill-play-btn{display:none!important}
+
 .mini-video-dock #sp-player-iframe{width:100%;height:100%;border:0;background:#121212}
 .mini-video-dock #yt-player-host{width:100%;height:100%}
 .mini-video-dock #yt-player-host iframe{width:100%;height:100%;border:0;display:block}
@@ -498,9 +505,6 @@ html[data-theme="light"] .auth-greet-cta{background:rgba(15,23,42,0.05);border-c
     <button type="button" class="pill-ctl-btn" id="pill-next-btn" aria-label="Bài tiếp" title="Bài tiếp">
       <span data-icon="skipForward"></span>
     </button>
-    <button type="button" class="pill-ctl-btn" id="pill-repeat-btn" aria-label="Chế độ lặp lại" title="Lặp lại: Tất cả">
-      <span data-icon="repeat"></span><span class="repeat-badge" id="pill-repeat-badge" style="display:none;">1</span>
-    </button>
     <button type="button" class="pill-ctl-btn" id="pill-video-btn" aria-label="Hiện hoặc ẩn video" title="Hiện/Ẩn video" style="display:none;">
       <span data-icon="video"></span>
     </button>
@@ -518,6 +522,7 @@ html[data-theme="light"] .auth-greet-cta{background:rgba(15,23,42,0.05);border-c
     <div class="mini-video-head">
       <span class="mini-video-title" id="mini-video-title">Video</span>
       <div class="mini-video-btns">
+        <a id="mini-video-ext-link" href="#" target="_blank" rel="noopener noreferrer" title="Mở trang gốc" aria-label="Mở trang gốc" style="display:none;align-items:center;justify-content:center;padding:0 7px;height:22px;border-radius:6px;font-size:10.5px;font-weight:600;color:var(--accent);text-decoration:none;background:var(--accent-soft);margin-right:2px;white-space:nowrap;">Mở ↗</a>
         <button type="button" id="mini-video-collapse-btn" title="Thu gọn / Mở rộng" aria-label="Thu gọn"><span data-icon="chevronDown"></span></button>
         <button type="button" id="mini-video-hide-btn" title="Ẩn khung video (vẫn phát tiếng)" aria-label="Ẩn video"><span data-icon="eyeOff"></span></button>
         <button type="button" id="mini-video-close-btn" title="Đóng và dừng video" aria-label="Đóng"><span data-icon="x"></span></button>
@@ -755,12 +760,10 @@ html[data-theme="light"] .auth-greet-cta{background:rgba(15,23,42,0.05);border-c
         <div class="media-transport-bar" aria-label="Điều khiển phát nhạc">
           <div class="media-transport-group">
             <button type="button" class="media-transport-btn" id="popup-prev-btn" title="Bài trước" aria-label="Bài trước"><span data-icon="skipBack" class="icon-sm"></span></button>
-            <button type="button" class="media-transport-btn" id="popup-play-btn" title="Phát / Tạm dừng" aria-label="Phát hoặc tạm dừng"><span data-icon="play" class="icon-sm"></span></button>
             <button type="button" class="media-transport-btn" id="popup-next-btn" title="Bài tiếp" aria-label="Bài tiếp"><span data-icon="skipForward" class="icon-sm"></span></button>
           </div>
           <div class="media-transport-group">
             <button type="button" class="media-transport-btn" id="popup-shuffle-btn" title="Phát ngẫu nhiên" aria-label="Phát ngẫu nhiên"><span data-icon="shuffle" class="icon-sm"></span></button>
-            <button type="button" class="media-transport-btn" id="popup-repeat-btn" title="Lặp lại: Tất cả" aria-label="Chế độ lặp lại"><span data-icon="repeat" class="icon-sm"></span><span class="repeat-badge" id="popup-repeat-badge" style="display:none;">1</span></button>
             <button type="button" class="media-transport-btn" id="popup-video-btn" title="Hiện / Ẩn khung video mini" aria-label="Hiện hoặc ẩn video"><span data-icon="video" class="icon-sm"></span></button>
           </div>
         </div>
@@ -2477,6 +2480,19 @@ html[data-theme="light"] .auth-greet-cta{background:rgba(15,23,42,0.05);border-c
       const isSpTrack = isVideoActive && this.activeMediaType === 'spotify' && !isSpPlaylist;
       dock.classList.toggle('is-spotify-track', Boolean(isSpTrack));
       dock.classList.toggle('is-spotify-playlist', Boolean(isSpPlaylist));
+      const isEmbed = isVideoActive && (this.activeMediaType === 'youtube' || this.activeMediaType === 'soundcloud' || this.activeMediaType === 'spotify');
+      dock.classList.toggle('is-embed-active', Boolean(isEmbed));
+      const pillEl = document.getElementById('quick-audio-pill');
+      if (pillEl) pillEl.classList.toggle('is-embed-active', Boolean(isEmbed));
+      const extEl = document.getElementById('mini-video-ext-link');
+      if (extEl) {
+        if (isEmbed && curTrack?.url) {
+          extEl.href = curTrack.url;
+          extEl.style.display = 'inline-flex';
+        } else {
+          extEl.style.display = 'none';
+        }
+      }
       const titleEl = document.getElementById('mini-video-title');
       if (titleEl) titleEl.textContent = this.activeTrackName || 'Video';
       dock.classList.toggle('is-hidden', !(isVideoActive && state.miniVideoVisible !== false));
@@ -3005,20 +3021,8 @@ html[data-theme="light"] .auth-greet-cta{background:rgba(15,23,42,0.05);border-c
       document.getElementById('audio-pill-sub').textContent = this.playing
         ? (this.muted ? 'Đang tắt tiếng' : (this.sourceType === 'synth' ? 'Web Audio · Đang phát' : 'Nhạc cá nhân · Đang phát'))
         : 'Sẵn sàng phát';
-      const repMode = state.repeatMode || 'all';
-      const repTitle = { all: 'Lặp lại: Tất cả', one: 'Lặp lại: 1 bài', off: 'Lặp lại: Tắt' }[repMode];
-      ['pill-repeat-btn', 'popup-repeat-btn'].forEach(rid => {
-        const b = document.getElementById(rid);
-        if (b) { b.classList.toggle('is-active', repMode !== 'off'); b.title = repTitle; }
-      });
-      ['pill-repeat-badge', 'popup-repeat-badge'].forEach(bid => {
-        const bg = document.getElementById(bid);
-        if (bg) bg.style.display = repMode === 'one' ? 'block' : 'none';
-      });
       const shBtn = document.getElementById('popup-shuffle-btn');
       if (shBtn) shBtn.classList.toggle('is-active', Boolean(state.shuffleOn));
-      const popPlay = document.getElementById('popup-play-btn');
-      if (popPlay) { popPlay.innerHTML = svgIcon(this.playing ? 'pause' : 'play', 'icon-sm'); popPlay.classList.toggle('is-active', this.playing); }
       this.syncMiniVideoDock();
       document.querySelectorAll('[data-audiobar-style]').forEach(btn => {
         btn.classList.toggle('is-active', btn.dataset.audiobarStyle === state.audioBarStyle);
@@ -4212,22 +4216,13 @@ void main(){
   const SUGGESTED_TRACKS = [
     {
       id: 'sug_sacred_sp',
-      name: 'Sacred Play Secret Place',
-      sub: 'matryoshka · Spotify Track',
+      name: 'Sacred Play Secret Place (Instrumental)',
+      sub: 'matryoshka · Spotify',
       badge: 'SP',
       type: 'spotify',
       spKind: 'track',
       spId: '5IJ1XPg1t3IAfhxfLRSuA9',
       url: 'https://open.spotify.com/track/5IJ1XPg1t3IAfhxfLRSuA9'
-    },
-    {
-      id: 'sug_sacred_piano_yt',
-      name: 'Sacred Play Secret Place (Piano)',
-      sub: 'Instrumental Cover · YouTube',
-      badge: 'YT',
-      type: 'youtube',
-      videoId: 'eW0nGsJGAxI',
-      url: 'https://www.youtube.com/watch?v=eW0nGsJGAxI'
     },
     {
       id: 'sug_peaceful_piano',
@@ -4319,11 +4314,8 @@ void main(){
   // Transport & Mini Video Dock listeners
   document.getElementById('pill-prev-btn')?.addEventListener('click', () => AudioBusState.playPrev());
   document.getElementById('pill-next-btn')?.addEventListener('click', () => AudioBusState.playNext(true));
-  document.getElementById('pill-repeat-btn')?.addEventListener('click', () => AudioBusState.cycleRepeat());
   document.getElementById('popup-prev-btn')?.addEventListener('click', () => AudioBusState.playPrev());
-  document.getElementById('popup-play-btn')?.addEventListener('click', () => AudioBusState.togglePlay());
   document.getElementById('popup-next-btn')?.addEventListener('click', () => AudioBusState.playNext(true));
-  document.getElementById('popup-repeat-btn')?.addEventListener('click', () => AudioBusState.cycleRepeat());
   document.getElementById('popup-shuffle-btn')?.addEventListener('click', () => AudioBusState.toggleShuffle());
 
   const toggleMiniVideo = () => {
